@@ -36,12 +36,12 @@ src/
     analyze.ts       analyzePlan(plan): PlanAnalysis
                      (exports weeklyStats, detectTaper, findPeakWeek, inferPhases)
     validate.ts      validatePlan(plan, analysis, cfg?, today?): ValidationIssue[]
-    pipeline.ts      buildPlan(source, format, origin, today?) → { plan, analysis, issues }
+    pipeline.ts      buildPlan(source, format, { origin, today?, config? }) → { plan, analysis, issues }
   storage/
     canonical-json.ts  stable stringify + sha256
     plan-store.ts      PlanStore class (see §9)
   app/
-    plan-service.ts    importPlan, confirmPlan, getActivePlan (pipeline + store)
+    plan-service.ts    importPlan, confirmPlan, getPlan, validatePlanFile (pipeline + store)
   cli/
     halfone.ts         argument parsing → plan-service, output formatting
 tests/
@@ -272,8 +272,8 @@ data/
 - On every read, the stored hash is recomputed and compared. A mismatch raises `IntegrityError`.
 
 **Write rules**
-- Each file is written to `*.tmp` and then renamed.
-- Version files and `source/` are written exclusively (`wx` flag). An existing file raises `VersionExistsError`.
+- Pointer files are written to `*.tmp` and then renamed.
+- Version files and `source/` are written exclusively: written to `*.tmp`, then hard-linked into place (`link` fails on an existing file) and the tmp removed. An existing file raises `VersionExistsError`.
 - `current.json` and `active.json` are the only files that are ever rewritten.
 - `createPlan` writes the whole plan directory into `plans/<planId>.tmp/` and renames it in one step, so a crash never leaves a half-written plan. `listPlans` and the `planId` collision check ignore `*.tmp` directories, and the next `createPlan` deletes any stale one.
 
