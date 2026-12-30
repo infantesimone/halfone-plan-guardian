@@ -55,6 +55,28 @@ describe("parseTextPlan", () => {
     expect(session.intervals?.[0]?.target).toEqual({ paceSecPerKm: { min: 290, max: 290 } });
   });
 
+  it("parses Italian keywords and headers", () => {
+    const plan = parseTextPlan(`
+gara: Mezza di Esempio 2027-04-04 obiettivo 1:50:00
+inizio: 2027-01-11
+## Settimana 1 [scarico]
+Lun: riposo
+Mar: corsa lenta 8km
+Mer: medio 6km
+Gio: ripetute 6x1km @4:50 rec 90s
+Ven: ritmo gara 10km
+Sab: allunghi 5km
+Dom: lungo 1h30
+`);
+    expect(plan.race.name).toBe("Mezza di Esempio");
+    expect(plan.race.goalTimeSec).toBe(6600);
+    expect(plan.weeks[0]!.phase).toBe("taper");
+    expect(plan.weeks[0]!.sessions.map((s) => s.type)).toEqual([
+      "rest", "easy", "tempo", "intervals", "race_pace", "strides", "long",
+    ]);
+    expect(plan.weeks[0]!.sessions[6]!.durationSec).toBe(5400);
+  });
+
   it("treats unlisted days as implicit rest (no session created)", () => {
     const plan = parseTextPlan(`race: R 2027-01-24\nstart: 2027-01-11\n## Week 1\nSun: long 14km`);
     expect(plan.weeks[0]!.sessions).toHaveLength(1);
