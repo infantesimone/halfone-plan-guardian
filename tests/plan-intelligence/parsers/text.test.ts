@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { ParseErrors, type ParseIssue } from "../../../src/errors.js";
 import { parsePace, parseQuantity, parseTextPlan } from "../../../src/plan-intelligence/parsers/text.js";
+
+function parseIssues(text: string): ParseIssue[] {
+  try {
+    parseTextPlan(text);
+  } catch (error) {
+    expect(error).toBeInstanceOf(ParseErrors);
+    return (error as ParseErrors).issues;
+  }
+  throw new Error("expected ParseErrors");
+}
 
 const EN = `
 # Example
@@ -85,6 +96,35 @@ Dom: lungo 1h30
   it("ignores blank lines and comments, including inline comments", () => {
     const plan = parseTextPlan(`# header comment\nrace: R 2027-01-24\n\nstart: 2027-01-11 # monday\n## Week 1\nTue: easy 8km # easy day`);
     expect(plan.weeks[0]!.sessions[0]).toMatchObject({ type: "easy", distanceKm: 8 });
+  });
+
+  it("collects all issues with line numbers instead of stopping at the first", () => {
+    const issues = parseIssues(`race: R 2027-01-24\nstart: 2027-01-11\n## Week 1\nTue: easy 8km banana\nThu: fartlek 5km\nFoo: bar`);
+    expect(issues.map((i) => i.line)).toEqual([4, 5, 6]);
+    expect(issues[0]!.message).toContain("banana");
+  });
+
+  it("reports missing headers and weeks as file-level issues", () => {
+    const messages = parseIssues("").map((i) => i.message);
+    expect(messages).toEqual(["Missing 'race:' header", "Missing 'start:' header", "No week sections found ('## Week N')"]);
+  });
+
+  it("reports sessions before a week header and duplicate week headers", () => {
+    const issues = parseIssues(`race: R 2027-01-24\nstart: 2027-01-11\nTue: easy 8km\n## Week 1\n## Week 1`);
+    expect(issues.map((i) => [i.line, i.message])).toEqual([
+      [3, "Session line before any week header"],
+      [5, "Duplicate week header for week 1"],
+    ]);
+  });
+
+  it("reports invalid dates, unknown phases and duplicate quantities", () => {
+    const issues = parseIssues(`race: R 2027-02-30\nstart: 2027-01-11\n## Week 1 [fast]\n## Week 2\nTue: easy 8km 9km`);
+    expect(issues.map((i) => i.line)).toEqual([1, 3, 5]);
+  });
+
+  it("does not report a missing race header when the header exists but is invalid", () => {
+    const messages = parseIssues(`race: no date here\nstart: 2027-01-11\n## Week 1\nSun: long 14km`).map((i) => i.message);
+    expect(messages).toEqual(["Race header must contain a date (YYYY-MM-DD)"]);
   });
 });
 
