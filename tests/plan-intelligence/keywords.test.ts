@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchSessionType } from "../../src/plan-intelligence/keywords.js";
+import { DAY_KEYS, matchSessionType, PHASE_KEYWORDS } from "../../src/plan-intelligence/keywords.js";
 
 describe("keywords", () => {
   it.each([
@@ -21,5 +21,18 @@ describe("keywords", () => {
   it("requires a word boundary after the keyword", () => {
     expect(matchSessionType("easygoing 5km")).toBeUndefined();
     expect(matchSessionType("fartlek 5km")).toBeUndefined();
+  });
+
+  it("maps English and Italian day keys to Monday-based offsets", () => {
+    expect(DAY_KEYS.get("mon")).toBe(0);
+    expect(DAY_KEYS.get("sun")).toBe(6);
+    expect(DAY_KEYS.get("mar")).toBe(1);
+    expect(DAY_KEYS.get("dom")).toBe(6);
+  });
+
+  it("maps Italian phase names", () => {
+    expect(PHASE_KEYWORDS.get("scarico")).toBe("taper");
+    expect(PHASE_KEYWORDS.get("costruzione")).toBe("build");
+    expect(PHASE_KEYWORDS.get("picco")).toBe("peak");
   });
 });
