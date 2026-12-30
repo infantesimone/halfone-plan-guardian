@@ -356,7 +356,7 @@ All of them extend `HalfoneError` and carry a stable `code`.
 
 ## 13. Repository deliverables
 
-- **Tooling:** `package.json` (Node ≥ 20, ESM), strict `tsconfig`, ESLint, Vitest, and a GitHub Actions CI job (lint, typecheck, test).
+- **Tooling:** `package.json` (Node ≥ 22.12 (required by Vitest 5), ESM), strict `tsconfig`, ESLint, Vitest, and a GitHub Actions CI job (lint, typecheck, test).
 - **Config files:** `.gitignore` (includes `data/` and `.env`) and `.env.example` (`HALFONE_DATA_DIR`).
 - **Docs:** README, CHANGELOG and `docs/architecture.md`.
 - **`examples/`:** fictional 12-week plans, one in English text and one in Italian text, plus one JSON example.
