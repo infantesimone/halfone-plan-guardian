@@ -4,7 +4,7 @@ import { addDays } from "../../src/plan-intelligence/dates.js";
 import type { IssueCode } from "../../src/plan-intelligence/issues.js";
 import type { TrainingPlan } from "../../src/plan-intelligence/schema.js";
 import { validatePlan, type ValidationConfig } from "../../src/plan-intelligence/validate.js";
-import { type DaySession, GOOD_WEEKS, makeTestPlan, START, type TestPlanOptions } from "../helpers.js";
+import { type DaySession, easyLong, GOOD_WEEKS, makeTestPlan, RACE_WEEK, START, type TestPlanOptions } from "../helpers.js";
 
 function issuesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}) {
   return validatePlan(plan, analyzePlan(plan), config);
@@ -101,5 +101,48 @@ describe("validatePlan — errors", () => {
   it("errors carry severity 'error' and session context", () => {
     const issue = issuesOf(makeTestPlan([[{ day: 1, type: "easy", distanceKm: 0 }]])).find((i) => i.code === "NON_POSITIVE_QUANTITY")!;
     expect(issue).toMatchObject({ severity: "error", weekIndex: 1, sessionId: "2027-01-12-1" });
+  });
+});
+
+describe("validatePlan — warnings", () => {
+  it("VOLUME_JUMP against the max of the previous 3 weeks, above the floor", () => {
+    expect(codes([easyLong(20, 12), easyLong(26, 14), RACE_WEEK])).toContain("VOLUME_JUMP");
+    expect(codes([easyLong(5, 3), easyLong(8, 4), RACE_WEEK])).not.toContain("VOLUME_JUMP");
+    // 32 → 34 → 26 (recovery) → 36: baseline is max(32, 34, 26) = 34, limit 37.4.
+    expect(codes([easyLong(20, 12), easyLong(21, 13), easyLong(16, 10), easyLong(22, 14), RACE_WEEK])).not.toContain("VOLUME_JUMP");
+  });
+
+  it("VOLUME_JUMP respects config overrides", () => {
+    const plan = makeTestPlan([easyLong(20, 12), easyLong(26, 14), RACE_WEEK]);
+    expect(codesOf(plan, { volumeJumpRatio: 1.5 })).not.toContain("VOLUME_JUMP");
+  });
+
+  it("LONG_RUN_MISSING skips the peak rules", () => {
+    const result = codes([[{ day: 1, type: "easy", distanceKm: 8 }], RACE_WEEK]);
+    expect(result).toContain("LONG_RUN_MISSING");
+    expect(result).not.toContain("LONG_RUN_PEAK_LOW");
+  });
+
+  it("LONG_RUN_PEAK_LOW and LONG_RUN_PEAK_HIGH", () => {
+    expect(codes([easyLong(20, 12), RACE_WEEK])).toContain("LONG_RUN_PEAK_LOW");
+    expect(codes([easyLong(45, 26), RACE_WEEK])).toContain("LONG_RUN_PEAK_HIGH");
+  });
+
+  it("LONG_RUN_SHARE_HIGH", () => {
+    expect(codes([easyLong(10, 16), RACE_WEEK])).toContain("LONG_RUN_SHARE_HIGH");
+  });
+
+  it("NO_TAPER", () => {
+    expect(codes([easyLong(20, 16), easyLong(21, 16), RACE_WEEK])).toContain("NO_TAPER");
+  });
+
+  it("NO_REST_DAY", () => {
+    const everyDay = [0, 1, 2, 3, 4, 5, 6].map((day): DaySession => ({ day, type: "easy", distanceKm: 5 }));
+    expect(codes([everyDay, RACE_WEEK])).toContain("NO_REST_DAY");
+  });
+
+  it("PHASES_PARTIAL", () => {
+    const issues = issuesOf(makeTestPlan(GOOD_WEEKS, { phases: ["base"] })).filter((i) => i.code === "PHASES_PARTIAL");
+    expect(issues).toHaveLength(7);
   });
 });

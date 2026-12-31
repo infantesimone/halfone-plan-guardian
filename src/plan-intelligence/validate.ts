@@ -31,6 +31,8 @@ interface IssueContext {
   session?: Session;
 }
 
+const pct = (ratio: number) => `${Math.round(ratio * 100)}%`;
+
 export function validatePlan(
   plan: TrainingPlan,
   analysis: PlanAnalysis,
@@ -49,6 +51,7 @@ export function validatePlan(
     });
   };
   const error = (code: ErrorCode, message: string, ctx: IssueContext = {}) => push("error", code, message, ctx);
+  const warn = (code: WarningCode, message: string, ctx: IssueContext = {}) => push("warning", code, message, ctx);
 
   const entries: { week: Week; session: Session }[] = plan.weeks.flatMap((week) =>
     week.sessions.map((session) => ({ week, session })),
@@ -140,6 +143,53 @@ export function validatePlan(
   }
   if (race.goalTimeSec !== undefined && race.goalTimeSec <= 0) {
     error("NON_POSITIVE_QUANTITY", "Race goal time must be positive.");
+  }
+
+  // ---- Warnings ----
+  const trainingWeeks = analysis.weeks.filter((w) => !w.isRaceWeek);
+  trainingWeeks.forEach((week, i) => {
+    if (i === 0) return;
+    const baseline = Math.max(...trainingWeeks.slice(Math.max(0, i - 3), i).map((w) => w.volumeKm));
+    if (baseline >= cfg.volumeJumpFloorKm && week.volumeKm > cfg.volumeJumpRatio * baseline) {
+      warn(
+        "VOLUME_JUMP",
+        `Week ${week.weekIndex} volume ${week.volumeKm} km is ${pct(week.volumeKm / baseline - 1)} above the recent baseline of ${baseline} km.`,
+        { weekIndex: week.weekIndex },
+      );
+    }
+  });
+
+  const peakLong = analysis.longRuns.peakKm;
+  if (peakLong === undefined) {
+    warn("LONG_RUN_MISSING", "The plan has no long runs; long-run progression cannot be evaluated.");
+  } else if (peakLong < cfg.longRunMinKm) {
+    warn("LONG_RUN_PEAK_LOW", `The longest long run is ${peakLong} km, below ${cfg.longRunMinKm} km.`);
+  } else if (peakLong > cfg.longRunMaxKm) {
+    warn("LONG_RUN_PEAK_HIGH", `The longest long run is ${peakLong} km, above ${cfg.longRunMaxKm} km.`);
+  }
+
+  for (const week of analysis.weeks) {
+    if (week.longRunShare !== undefined && week.longRunShare > cfg.longRunShareMax) {
+      warn(
+        "LONG_RUN_SHARE_HIGH",
+        `Week ${week.weekIndex}: the long run is ${pct(week.longRunShare)} of weekly volume (max ${pct(cfg.longRunShareMax)}).`,
+        { weekIndex: week.weekIndex },
+      );
+    }
+    if (week.runDays === 7) {
+      warn("NO_REST_DAY", `Week ${week.weekIndex} has no rest day.`, { weekIndex: week.weekIndex });
+    }
+  }
+
+  if (analysis.taperWeeks.length === 0) {
+    warn("NO_TAPER", "No taper detected: the weeks before race week do not reduce volume below the peak.");
+  }
+
+  const declared = plan.weeks.filter((w) => w.phase !== undefined).length;
+  if (declared > 0 && declared < plan.weeks.length) {
+    for (const week of plan.weeks.filter((w) => w.phase === undefined)) {
+      warn("PHASES_PARTIAL", `Week ${week.index} has no phase while other weeks declare one.`, { weekIndex: week.index });
+    }
   }
 
   return issues;
