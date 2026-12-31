@@ -123,6 +123,18 @@ describe("validatePlan — warnings", () => {
     expect(result).not.toContain("LONG_RUN_PEAK_LOW");
   });
 
+  it("LONG_RUN_MISSING is not raised for duration-only long runs, and peak rules are skipped", () => {
+    const longByTime = (easyKm: number): DaySession[] => [
+      { day: 1, type: "easy", distanceKm: easyKm },
+      { day: 6, type: "long", durationSec: 5400 },
+    ];
+    const result = codes([longByTime(10), longByTime(11), RACE_WEEK]);
+    expect(result).not.toContain("LONG_RUN_MISSING");
+    expect(result).not.toContain("LONG_RUN_PEAK_LOW");
+    expect(result).not.toContain("LONG_RUN_PEAK_HIGH");
+    expect(result).toContain("UNKNOWN_DISTANCE");
+  });
+
   it("LONG_RUN_PEAK_LOW and LONG_RUN_PEAK_HIGH", () => {
     expect(codes([easyLong(20, 12), RACE_WEEK])).toContain("LONG_RUN_PEAK_LOW");
     expect(codes([easyLong(45, 26), RACE_WEEK])).toContain("LONG_RUN_PEAK_HIGH");

@@ -161,8 +161,10 @@ export function validatePlan(
   });
 
   const peakLong = analysis.longRuns.peakKm;
-  if (peakLong === undefined) {
+  if (!entries.some(({ session }) => session.type === "long")) {
     warn("LONG_RUN_MISSING", "The plan has no long runs; long-run progression cannot be evaluated.");
+  } else if (peakLong === undefined) {
+    // Long runs exist but none has a distance: UNKNOWN_DISTANCE already reports them.
   } else if (peakLong < cfg.longRunMinKm) {
     warn("LONG_RUN_PEAK_LOW", `The longest long run is ${peakLong} km, below ${cfg.longRunMinKm} km.`);
   } else if (peakLong > cfg.longRunMaxKm) {
