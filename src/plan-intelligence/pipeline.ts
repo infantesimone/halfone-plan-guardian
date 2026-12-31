@@ -4,7 +4,7 @@ import { normalizePlan } from "./normalize.js";
 import { parseJsonPlan } from "./parsers/json.js";
 import { parseTextPlan } from "./parsers/text.js";
 import { parsePlanInput, type PlanOrigin, type TrainingPlan } from "./schema.js";
-import { DEFAULT_VALIDATION_CONFIG, validatePlan, type ValidationConfig } from "./validate.js";
+import { resolveValidationConfig, validatePlan, type ValidationConfig } from "./validate.js";
 
 export type PlanFormat = "json" | "text";
 
@@ -30,7 +30,7 @@ export function buildPlan(source: string, format: PlanFormat, options: BuildOpti
 }
 
 export function evaluatePlan(plan: TrainingPlan, options: EvaluateOptions = {}): PlanEvaluation {
-  const config: ValidationConfig = { ...DEFAULT_VALIDATION_CONFIG, ...options.config };
+  const config = resolveValidationConfig(options.config);
   const analysis = analyzePlan(plan, { taperRatio: config.taperRatio });
   return { plan, analysis, issues: validatePlan(plan, analysis, config, options.today) };
 }

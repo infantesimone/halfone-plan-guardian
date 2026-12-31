@@ -26,6 +26,12 @@ export const DEFAULT_VALIDATION_CONFIG: Readonly<ValidationConfig> = Object.free
   taperRatio: 0.9,
 });
 
+/** Merges overrides onto the defaults, ignoring keys explicitly set to `undefined`. */
+export function resolveValidationConfig(config: Partial<ValidationConfig> = {}): ValidationConfig {
+  const defined = Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined));
+  return { ...DEFAULT_VALIDATION_CONFIG, ...defined };
+}
+
 interface IssueContext {
   weekIndex?: number;
   session?: Session;
@@ -39,7 +45,7 @@ export function validatePlan(
   config: Partial<ValidationConfig> = {},
   today?: string,
 ): ValidationIssue[] {
-  const cfg: ValidationConfig = { ...DEFAULT_VALIDATION_CONFIG, ...config };
+  const cfg = resolveValidationConfig(config);
   const issues: ValidationIssue[] = [];
   const push = (severity: "error" | "warning", code: ErrorCode | WarningCode, message: string, ctx: IssueContext) => {
     issues.push({

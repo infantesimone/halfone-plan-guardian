@@ -140,6 +140,10 @@ describe("validatePlan — warnings", () => {
     expect(codes([easyLong(45, 26), RACE_WEEK])).toContain("LONG_RUN_PEAK_HIGH");
   });
 
+  it("ignores explicit undefined config overrides", () => {
+    expect(codesOf(makeTestPlan([easyLong(20, 12), RACE_WEEK]), { longRunMinKm: undefined })).toContain("LONG_RUN_PEAK_LOW");
+  });
+
   it("LONG_RUN_SHARE_HIGH", () => {
     expect(codes([easyLong(10, 16), RACE_WEEK])).toContain("LONG_RUN_SHARE_HIGH");
   });

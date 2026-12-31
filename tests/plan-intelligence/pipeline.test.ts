@@ -29,6 +29,7 @@ describe("pipeline", () => {
     const { plan } = buildPlan(TEXT, "text", { origin: "structured" });
     expect(evaluatePlan(plan, { today: "2030-01-01" }).issues.map((i) => i.code)).toContain("RACE_DATE_IN_PAST");
     expect(evaluatePlan(plan, { config: { longRunMinKm: 10 } }).issues.map((i) => i.code)).not.toContain("LONG_RUN_PEAK_LOW");
+    expect(evaluatePlan(plan, { config: { longRunMinKm: undefined } }).issues.map((i) => i.code)).toContain("LONG_RUN_PEAK_LOW");
   });
 });
 
