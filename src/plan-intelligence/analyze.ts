@@ -1,6 +1,6 @@
 import { daysBetween } from "./dates.js";
 import { round3 } from "./numbers.js";
-import type { Session, SessionType, TrainingPlan, Week } from "./schema.js";
+import type { PhaseName, Session, SessionType, TrainingPlan, Week } from "./schema.js";
 
 const NON_RUNNING: ReadonlySet<SessionType> = new Set(["rest", "cross", "race"]);
 const QUALITY: ReadonlySet<SessionType> = new Set(["tempo", "intervals", "race_pace"]);
@@ -21,6 +21,27 @@ export interface WeekStats {
   longRunShare?: number;
   qualitySessions: number;
   isRaceWeek: boolean;
+}
+
+export interface PhaseAssignment {
+  weekIndex: number;
+  name: PhaseName;
+  source: "declared" | "inferred";
+}
+
+export interface PlanAnalysis {
+  weeks: WeekStats[];
+  peakWeekIndex?: number;
+  peakVolumeKm?: number;
+  taperWeeks: number[];
+  longRuns: { series: { weekIndex: number; km: number }[]; peakKm?: number };
+  phases: PhaseAssignment[];
+  summary: {
+    totalWeeks: number;
+    totalKm: number;
+    sessionsByType: Partial<Record<SessionType, number>>;
+    raceWeekIndex?: number;
+  };
 }
 
 export function isRunningSession(session: Session): boolean {
@@ -114,3 +135,60 @@ export function detectTaper(stats: readonly WeekStats[], peakWeekIndex: number, 
   return taper;
 }
 
+export function inferPhases(
+  plan: TrainingPlan,
+  stats: readonly WeekStats[],
+  peakWeekIndex: number | undefined,
+  taperWeeks: readonly number[],
+): PhaseAssignment[] {
+  const declared = plan.weeks.filter((w) => w.phase !== undefined);
+  if (declared.length > 0) {
+    return declared.map((w) => ({ weekIndex: w.index, name: w.phase!, source: "declared" }));
+  }
+  if (peakWeekIndex === undefined) return [];
+
+  const phases = new Map<number, PhaseName>();
+  for (const week of stats) {
+    if (week.isRaceWeek || taperWeeks.includes(week.weekIndex)) phases.set(week.weekIndex, "taper");
+  }
+  for (const week of stats) {
+    const isPeakOrBefore = week.weekIndex === peakWeekIndex || week.weekIndex === peakWeekIndex - 1;
+    if (!phases.has(week.weekIndex) && (isPeakOrBefore || week.weekIndex > peakWeekIndex)) {
+      phases.set(week.weekIndex, "peak");
+    }
+  }
+  const before = stats.filter((w) => !phases.has(w.weekIndex)).map((w) => w.weekIndex);
+  const baseCount = Math.ceil(before.length / 3);
+  before.forEach((weekIndex, i) => phases.set(weekIndex, i < baseCount ? "base" : "build"));
+
+  return [...phases.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([weekIndex, name]) => ({ weekIndex, name, source: "inferred" }));
+}
+
+export function analyzePlan(plan: TrainingPlan, options: { taperRatio?: number } = {}): PlanAnalysis {
+  const weeks = weeklyStats(plan);
+  const peakWeekIndex = findPeakWeek(weeks);
+  const taperWeeks = peakWeekIndex === undefined ? [] : detectTaper(weeks, peakWeekIndex, options.taperRatio);
+  const series = weeks
+    .filter((w) => w.longRunKm !== undefined)
+    .map((w) => ({ weekIndex: w.weekIndex, km: w.longRunKm! }));
+  const sessionsByType: Partial<Record<SessionType, number>> = {};
+  for (const session of plan.weeks.flatMap((w) => w.sessions)) {
+    sessionsByType[session.type] = (sessionsByType[session.type] ?? 0) + 1;
+  }
+  return {
+    weeks,
+    peakWeekIndex,
+    peakVolumeKm: weeks.find((w) => w.weekIndex === peakWeekIndex)?.volumeKm,
+    taperWeeks,
+    longRuns: { series, peakKm: series.length > 0 ? Math.max(...series.map((s) => s.km)) : undefined },
+    phases: inferPhases(plan, weeks, peakWeekIndex, taperWeeks),
+    summary: {
+      totalWeeks: plan.weeks.length,
+      totalKm: round3(weeks.reduce((sum, w) => sum + w.volumeKm, 0)),
+      sessionsByType,
+      raceWeekIndex: weeks.find((w) => w.isRaceWeek)?.weekIndex,
+    },
+  };
+}

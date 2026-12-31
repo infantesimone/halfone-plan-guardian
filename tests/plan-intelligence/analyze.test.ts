@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  analyzePlan,
   detectTaper,
   findPeakWeek,
+  inferPhases,
   sessionDistance,
   weeklyStats,
 } from "../../src/plan-intelligence/analyze.js";
@@ -73,5 +75,49 @@ describe("findPeakWeek / detectTaper", () => {
       makeTestPlan([easyLong(30, 18), easyLong(25, 14), easyLong(24, 13), easyLong(23, 12), easyLong(22, 12), RACE_WEEK]),
     );
     expect(detectTaper(stats, 1)).toEqual([3, 4, 5]);
+  });
+});
+
+describe("inferPhases", () => {
+  it("infers base/build/peak/taper when no phases are declared", () => {
+    const plan = makeTestPlan(GOOD_WEEKS);
+    const stats = weeklyStats(plan);
+    const phases = inferPhases(plan, stats, 6, [7]);
+    expect(phases.map((p) => [p.weekIndex, p.name, p.source])).toEqual([
+      [1, "base", "inferred"],
+      [2, "base", "inferred"],
+      [3, "build", "inferred"],
+      [4, "build", "inferred"],
+      [5, "peak", "inferred"],
+      [6, "peak", "inferred"],
+      [7, "taper", "inferred"],
+      [8, "taper", "inferred"],
+    ]);
+  });
+
+  it("returns only declared phases when any week declares one", () => {
+    const plan = makeTestPlan(GOOD_WEEKS, { phases: ["base"] });
+    expect(inferPhases(plan, weeklyStats(plan), 6, [7])).toEqual([{ weekIndex: 1, name: "base", source: "declared" }]);
+  });
+});
+
+describe("analyzePlan", () => {
+  it("summarizes the plan", () => {
+    const analysis = analyzePlan(makeTestPlan(GOOD_WEEKS));
+    expect(analysis.peakWeekIndex).toBe(6);
+    expect(analysis.peakVolumeKm).toBe(43);
+    expect(analysis.taperWeeks).toEqual([7]);
+    expect(analysis.longRuns.peakKm).toBe(17);
+    expect(analysis.longRuns.series).toHaveLength(7);
+    expect(analysis.summary).toMatchObject({
+      totalWeeks: 8,
+      totalKm: 264,
+      raceWeekIndex: 8,
+      sessionsByType: { easy: 8, long: 7, race: 1 },
+    });
+  });
+
+  it("honours a custom taper ratio", () => {
+    expect(analyzePlan(makeTestPlan(GOOD_WEEKS), { taperRatio: 0.7 }).taperWeeks).toEqual([]);
   });
 });
