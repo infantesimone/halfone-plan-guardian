@@ -1,6 +1,7 @@
-import { addDays } from "./dates.js";
+import { addDays, daysBetween } from "./dates.js";
 import { round3 } from "./numbers.js";
 import {
+  HALF_MARATHON_KM,
   type IntervalBlock,
   type PlanInput,
   type PlanOrigin,
@@ -44,6 +45,15 @@ export function normalizePlan(input: PlanInput, origin: PlanOrigin): TrainingPla
       phase: week.phase,
       sessions: week.sessions.map(roundSession),
     }));
+
+  const hasRaceSession = weeks.some((w) => w.sessions.some((s) => s.type === "race"));
+  if (!hasRaceSession) {
+    const raceWeek = weeks.find((w) => {
+      const offset = daysBetween(w.startDate, input.race.date);
+      return offset >= 0 && offset <= 6;
+    });
+    raceWeek?.sessions.push({ date: input.race.date, type: "race", distanceKm: HALF_MARATHON_KM });
+  }
 
   const perDate = new Map<string, number>();
   return {

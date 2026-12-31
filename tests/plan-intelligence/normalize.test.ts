@@ -23,7 +23,21 @@ describe("normalizePlan", () => {
       ["2027-01-12-1", "easy"],
       ["2027-01-12-2", "strides"],
       ["2027-01-17-1", "long"],
+      ["2027-01-17-2", "race"],
     ]);
+  });
+
+  it("inserts the race session on race day when missing", () => {
+    const plan = normalizePlan(buildInput([[{ day: 1, type: "easy", distanceKm: 8 }]]), "structured");
+    expect(plan.weeks[0]!.sessions.at(-1)).toEqual({ id: "2027-01-17-1", date: "2027-01-17", type: "race", distanceKm: 21.097 });
+  });
+
+  it("does not insert a race session when one exists or when race day is outside the plan", () => {
+    const withRace = normalizePlan(buildInput([[{ day: 6, type: "race" }]]), "structured");
+    expect(withRace.weeks[0]!.sessions.filter((s) => s.type === "race")).toHaveLength(1);
+
+    const outside = normalizePlan(buildInput([[{ day: 1, type: "easy", distanceKm: 8 }]], { raceDate: "2027-03-01" }), "structured");
+    expect(outside.weeks[0]!.sessions.some((s) => s.type === "race")).toBe(false);
   });
 
   it("sets provenance from origin", () => {
