@@ -183,7 +183,7 @@ Sun: long 14km Z2
 - `qualitySessions`: count of `tempo`, `intervals` and `race_pace` sessions
 
 **Plan level**
-- **`findPeakWeek`:** the week with the highest `volumeKm`, excluding the race week. On ties, the earliest week wins.
+- **`findPeakWeek`:** the week with the highest `volumeKm`, excluding the race week. On ties, the earliest week wins. Returns undefined when the highest volume is 0, so peak/taper/phase inference requires distance data: without a peak week, no taper or phases are inferred.
 - **`detectTaper`:**
   - Start from the week **before** the race week; the race week is excluded because it always looks low.
   - Walk backwards and count consecutive weeks that come after the peak week and have `volumeKm ≤ taperRatio × peakVolume` (default `taperRatio = 0.9`). Stop at 3 weeks.
@@ -240,7 +240,7 @@ All thresholds live in `ValidationConfig`. Defaults:
 | `LONG_RUN_PEAK_LOW` | `peakLongRunKm` < `longRunMinKm`. |
 | `LONG_RUN_PEAK_HIGH` | `peakLongRunKm` > `longRunMaxKm`. |
 | `LONG_RUN_SHARE_HIGH` | A week's `longRunShare` > `longRunShareMax`. |
-| `NO_TAPER` | `detectTaper` returns no weeks. |
+| `NO_TAPER` | `detectTaper` returns no weeks. Skipped when there is no peak week (no distance data). |
 | `NO_REST_DAY` | A week has `runDays == 7`. |
 | `PHASES_PARTIAL` | Some weeks declare a phase and others don't. |
 | `UNKNOWN_DISTANCE` | A running session has neither a distance nor an estimable interval distance. Reported per session. |
