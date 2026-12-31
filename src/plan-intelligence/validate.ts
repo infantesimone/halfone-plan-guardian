@@ -1,4 +1,4 @@
-import { isRunningSession, type PlanAnalysis, weekContains } from "./analyze.js";
+import { intervalWorkKm, isRunningSession, type PlanAnalysis, sessionDistance, weekContains } from "./analyze.js";
 import { isoWeekday } from "./dates.js";
 import type { ErrorCode, ValidationIssue, WarningCode } from "./issues.js";
 import { formatPace } from "./numbers.js";
@@ -37,6 +37,7 @@ export function validatePlan(
   plan: TrainingPlan,
   analysis: PlanAnalysis,
   config: Partial<ValidationConfig> = {},
+  today?: string,
 ): ValidationIssue[] {
   const cfg: ValidationConfig = { ...DEFAULT_VALIDATION_CONFIG, ...config };
   const issues: ValidationIssue[] = [];
@@ -190,6 +191,25 @@ export function validatePlan(
     for (const week of plan.weeks.filter((w) => w.phase === undefined)) {
       warn("PHASES_PARTIAL", `Week ${week.index} has no phase while other weeks declare one.`, { weekIndex: week.index });
     }
+  }
+
+  for (const { week, session } of entries) {
+    if (!isRunningSession(session)) continue;
+    const ctx = { weekIndex: week.index, session };
+    if (!sessionDistance(session)) {
+      warn("UNKNOWN_DISTANCE", `Session on ${session.date} has no distance; weekly volume may be underestimated.`, ctx);
+    }
+    const work = intervalWorkKm(session);
+    if (session.distanceKm !== undefined && work !== undefined && session.distanceKm < work) {
+      warn("TOTAL_BELOW_INTERVALS", `Session on ${session.date}: total ${session.distanceKm} km is less than interval work ${work} km.`, ctx);
+    }
+  }
+
+  if (plan.origin === "ai" && !plan.confirmedByAthlete) {
+    warn("AI_UNCONFIRMED", "This plan was extracted by AI and has not been confirmed by the athlete yet.");
+  }
+  if (today !== undefined && race.date < today) {
+    warn("RACE_DATE_IN_PAST", `Race day ${race.date} is before ${today}.`);
   }
 
   return issues;

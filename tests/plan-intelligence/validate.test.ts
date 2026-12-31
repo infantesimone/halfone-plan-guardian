@@ -6,11 +6,11 @@ import type { TrainingPlan } from "../../src/plan-intelligence/schema.js";
 import { validatePlan, type ValidationConfig } from "../../src/plan-intelligence/validate.js";
 import { type DaySession, easyLong, GOOD_WEEKS, makeTestPlan, RACE_WEEK, START, type TestPlanOptions } from "../helpers.js";
 
-function issuesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}) {
-  return validatePlan(plan, analyzePlan(plan), config);
+function issuesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}, today?: string) {
+  return validatePlan(plan, analyzePlan(plan), config, today);
 }
-function codesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}): IssueCode[] {
-  return issuesOf(plan, config).map((i) => i.code);
+function codesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}, today?: string): IssueCode[] {
+  return issuesOf(plan, config, today).map((i) => i.code);
 }
 function codes(weeks: DaySession[][], options: TestPlanOptions = {}): IssueCode[] {
   return codesOf(makeTestPlan(weeks, options));
@@ -144,5 +144,31 @@ describe("validatePlan — warnings", () => {
   it("PHASES_PARTIAL", () => {
     const issues = issuesOf(makeTestPlan(GOOD_WEEKS, { phases: ["base"] })).filter((i) => i.code === "PHASES_PARTIAL");
     expect(issues).toHaveLength(7);
+  });
+
+  it("UNKNOWN_DISTANCE for running sessions only", () => {
+    expect(codes([[{ day: 1, type: "easy", durationSec: 3000 }], RACE_WEEK])).toContain("UNKNOWN_DISTANCE");
+    expect(codes([[{ day: 1, type: "cross", durationSec: 3000 }], RACE_WEEK])).not.toContain("UNKNOWN_DISTANCE");
+  });
+
+  it("TOTAL_BELOW_INTERVALS", () => {
+    expect(
+      codes([[{ day: 1, type: "intervals", distanceKm: 2, intervals: [{ reps: 6, work: { distanceKm: 1 } }] }], RACE_WEEK]),
+    ).toContain("TOTAL_BELOW_INTERVALS");
+  });
+
+  it("AI_UNCONFIRMED", () => {
+    expect(codes(GOOD_WEEKS, { origin: "ai" })).toEqual(["AI_UNCONFIRMED"]);
+  });
+
+  it("RACE_DATE_IN_PAST only when today is provided", () => {
+    expect(codesOf(good(), {}, "2030-01-01")).toEqual(["RACE_DATE_IN_PAST"]);
+    expect(codesOf(good(), {}, "2027-01-01")).toEqual([]);
+    expect(codesOf(good())).toEqual([]);
+  });
+
+  it("warnings carry severity 'warning'", () => {
+    const issue = issuesOf(makeTestPlan(GOOD_WEEKS, { origin: "ai" }))[0]!;
+    expect(issue.severity).toBe("warning");
   });
 });
