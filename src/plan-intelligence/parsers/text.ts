@@ -71,8 +71,8 @@ export function parsePace(token: string): PaceRange | undefined {
 }
 
 function stripComment(line: string): string {
-  if (line.trimStart().startsWith("##")) return line;
-  const hash = line.indexOf("#");
+  const heading = line.trimStart().startsWith("##") ? line.indexOf("##") + 2 : 0;
+  const hash = line.indexOf("#", heading);
   return hash >= 0 ? line.slice(0, hash) : line;
 }
 

@@ -98,6 +98,11 @@ Dom: lungo 1h30
     expect(plan.weeks[0]!.sessions[0]).toMatchObject({ type: "easy", distanceKm: 8 });
   });
 
+  it("strips inline comments from week headers", () => {
+    const plan = parseTextPlan(`race: R 2027-01-24\nstart: 2027-01-11\n## Week 1 [base] # note\nSun: long 14km`);
+    expect(plan.weeks[0]).toMatchObject({ index: 1, phase: "base" });
+  });
+
   it("collects all issues with line numbers instead of stopping at the first", () => {
     const issues = parseIssues(`race: R 2027-01-24\nstart: 2027-01-11\n## Week 1\nTue: easy 8km banana\nThu: fartlek 5km\nFoo: bar`);
     expect(issues.map((i) => i.line)).toEqual([4, 5, 6]);
