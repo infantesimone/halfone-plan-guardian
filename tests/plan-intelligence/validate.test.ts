@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { analyzePlan } from "../../src/plan-intelligence/analyze.js";
+import { addDays } from "../../src/plan-intelligence/dates.js";
+import type { IssueCode } from "../../src/plan-intelligence/issues.js";
+import type { TrainingPlan } from "../../src/plan-intelligence/schema.js";
+import { validatePlan, type ValidationConfig } from "../../src/plan-intelligence/validate.js";
+import { type DaySession, GOOD_WEEKS, makeTestPlan, START, type TestPlanOptions } from "../helpers.js";
+
+function issuesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}) {
+  return validatePlan(plan, analyzePlan(plan), config);
+}
+function codesOf(plan: TrainingPlan, config: Partial<ValidationConfig> = {}): IssueCode[] {
+  return issuesOf(plan, config).map((i) => i.code);
+}
+function codes(weeks: DaySession[][], options: TestPlanOptions = {}): IssueCode[] {
+  return codesOf(makeTestPlan(weeks, options));
+}
+function good(): TrainingPlan {
+  return makeTestPlan(GOOD_WEEKS);
+}
+
+describe("validatePlan — baseline", () => {
+  it("reports nothing for a well-formed plan", () => {
+    expect(issuesOf(good())).toEqual([]);
+  });
+});
+
+describe("validatePlan — errors", () => {
+  it("NO_SESSIONS", () => {
+    expect(codes([[{ day: 0, type: "rest" }]])).toContain("NO_SESSIONS");
+  });
+
+  it("START_NOT_MONDAY", () => {
+    expect(codes(GOOD_WEEKS, { start: "2027-01-12" })).toContain("START_NOT_MONDAY");
+  });
+
+  it("START_AFTER_RACE", () => {
+    const plan = good();
+    plan.race.date = "2027-01-01";
+    expect(codesOf(plan)).toContain("START_AFTER_RACE");
+  });
+
+  it("WEEK_INDEX_INVALID", () => {
+    const plan = good();
+    plan.weeks[2]!.index = 9;
+    expect(codesOf(plan)).toContain("WEEK_INDEX_INVALID");
+  });
+
+  it("SESSION_OUTSIDE_WEEK", () => {
+    const plan = good();
+    plan.weeks[0]!.sessions[0]!.date = addDays(START, 10);
+    expect(codesOf(plan)).toContain("SESSION_OUTSIDE_WEEK");
+  });
+
+  it("SESSION_AFTER_RACE", () => {
+    const plan = good();
+    plan.weeks.at(-1)!.sessions.push({ id: "x", date: addDays(plan.race.date, 1), type: "easy", distanceKm: 5 });
+    expect(codesOf(plan)).toContain("SESSION_AFTER_RACE");
+  });
+
+  it("RACE_OUTSIDE_PLAN when race day is not in the last week", () => {
+    expect(codes(GOOD_WEEKS, { raceDate: addDays(START, 8 * 7 + 6) })).toContain("RACE_OUTSIDE_PLAN");
+    expect(codes([...GOOD_WEEKS, []])).not.toContain("RACE_OUTSIDE_PLAN");
+    expect(codes([...GOOD_WEEKS, []], { raceDate: addDays(START, 8 * 7 - 1) })).toContain("RACE_OUTSIDE_PLAN");
+  });
+
+  it("RACE_SESSION_INVALID for duplicates or wrong date", () => {
+    const duplicate = good();
+    duplicate.weeks.at(-1)!.sessions.push({ id: "x", date: duplicate.race.date, type: "race" });
+    expect(codesOf(duplicate)).toContain("RACE_SESSION_INVALID");
+
+    const wrongDay = makeTestPlan([...GOOD_WEEKS.slice(0, 7), [{ day: 5, type: "race" }]]);
+    expect(codesOf(wrongDay)).toContain("RACE_SESSION_INVALID");
+  });
+
+  it("DUPLICATE_DAY ignores rest sessions", () => {
+    expect(codes([[{ day: 1, type: "easy", distanceKm: 8 }, { day: 1, type: "strides", distanceKm: 2 }]])).toContain("DUPLICATE_DAY");
+    expect(codes([[{ day: 1, type: "easy", distanceKm: 8 }, { day: 1, type: "rest" }]])).not.toContain("DUPLICATE_DAY");
+  });
+
+  it("PACE_OUT_OF_RANGE and PACE_RANGE_INVERTED (session and per-rep targets)", () => {
+    expect(codes([[{ day: 1, type: "easy", distanceKm: 8, target: { paceSecPerKm: { min: 100, max: 120 } } }]])).toContain(
+      "PACE_OUT_OF_RANGE",
+    );
+    expect(
+      codes([[{ day: 1, type: "intervals", distanceKm: 8, intervals: [{ reps: 4, work: { distanceKm: 1 }, target: { paceSecPerKm: { min: 700, max: 700 } } }] }]]),
+    ).toContain("PACE_OUT_OF_RANGE");
+    expect(codes([[{ day: 1, type: "easy", distanceKm: 8, target: { paceSecPerKm: { min: 360, max: 300 } } }]])).toContain(
+      "PACE_RANGE_INVERTED",
+    );
+  });
+
+  it("NON_POSITIVE_QUANTITY for distances, durations and reps", () => {
+    expect(codes([[{ day: 1, type: "easy", distanceKm: 0 }]])).toContain("NON_POSITIVE_QUANTITY");
+    expect(codes([[{ day: 1, type: "easy", durationSec: -60 }]])).toContain("NON_POSITIVE_QUANTITY");
+    expect(codes([[{ day: 1, type: "intervals", distanceKm: 8, intervals: [{ reps: 0, work: { distanceKm: 1 } }] }]])).toContain(
+      "NON_POSITIVE_QUANTITY",
+    );
+  });
+
+  it("errors carry severity 'error' and session context", () => {
+    const issue = issuesOf(makeTestPlan([[{ day: 1, type: "easy", distanceKm: 0 }]])).find((i) => i.code === "NON_POSITIVE_QUANTITY")!;
+    expect(issue).toMatchObject({ severity: "error", weekIndex: 1, sessionId: "2027-01-12-1" });
+  });
+});
