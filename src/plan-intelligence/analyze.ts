@@ -5,6 +5,9 @@ import type { Session, SessionType, TrainingPlan, Week } from "./schema.js";
 const NON_RUNNING: ReadonlySet<SessionType> = new Set(["rest", "cross", "race"]);
 const QUALITY: ReadonlySet<SessionType> = new Set(["tempo", "intervals", "race_pace"]);
 
+export const DEFAULT_TAPER_RATIO = 0.9;
+const MAX_TAPER_WEEKS = 3;
+
 export interface WeekStats {
   weekIndex: number;
   startDate: string;
@@ -88,5 +91,26 @@ export function weeklyStats(plan: TrainingPlan): WeekStats[] {
       isRaceWeek: weekContains(week, plan.race.date),
     };
   });
+}
+
+export function findPeakWeek(stats: readonly WeekStats[]): number | undefined {
+  let best: WeekStats | undefined;
+  for (const week of stats) {
+    if (!week.isRaceWeek && (!best || week.volumeKm > best.volumeKm)) best = week;
+  }
+  return best?.weekIndex;
+}
+
+export function detectTaper(stats: readonly WeekStats[], peakWeekIndex: number, taperRatio = DEFAULT_TAPER_RATIO): number[] {
+  const peak = stats.find((w) => w.weekIndex === peakWeekIndex);
+  if (!peak || peak.volumeKm <= 0) return [];
+  const candidates = stats.filter((w) => !w.isRaceWeek);
+  const taper: number[] = [];
+  for (let i = candidates.length - 1; i >= 0 && taper.length < MAX_TAPER_WEEKS; i--) {
+    const week = candidates[i]!;
+    if (week.weekIndex <= peakWeekIndex || week.volumeKm > taperRatio * peak.volumeKm) break;
+    taper.unshift(week.weekIndex);
+  }
+  return taper;
 }
 
