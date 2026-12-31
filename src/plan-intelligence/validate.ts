@@ -184,7 +184,7 @@ export function validatePlan(
     }
   }
 
-  if (analysis.taperWeeks.length === 0) {
+  if (analysis.peakWeekIndex !== undefined && analysis.taperWeeks.length === 0) {
     warn("NO_TAPER", "No taper detected: the weeks before race week do not reduce volume below the peak.");
   }
 

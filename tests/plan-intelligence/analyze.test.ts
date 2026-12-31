@@ -7,7 +7,7 @@ import {
   sessionDistance,
   weeklyStats,
 } from "../../src/plan-intelligence/analyze.js";
-import { easyLong, GOOD_WEEKS, makeTestPlan, RACE_WEEK } from "../helpers.js";
+import { type DaySession, easyLong, GOOD_WEEKS, makeTestPlan, RACE_WEEK } from "../helpers.js";
 
 describe("weeklyStats", () => {
   it("computes volume, long run, share and run days excluding the race", () => {
@@ -57,6 +57,11 @@ describe("findPeakWeek / detectTaper", () => {
   it("finds the highest-volume non-race week (earliest on ties)", () => {
     const stats = weeklyStats(makeTestPlan([easyLong(20, 12), easyLong(22, 12), easyLong(22, 12), RACE_WEEK]));
     expect(findPeakWeek(stats)).toBe(2);
+  });
+
+  it("has no peak week when every volume is zero", () => {
+    const byTime: DaySession[] = [{ day: 1, type: "easy", durationSec: 3000 }];
+    expect(findPeakWeek(weeklyStats(makeTestPlan([byTime, byTime, RACE_WEEK])))).toBeUndefined();
   });
 
   it("detects taper weeks after the peak, excluding the race week", () => {
@@ -115,6 +120,14 @@ describe("analyzePlan", () => {
       raceWeekIndex: 8,
       sessionsByType: { easy: 8, long: 7, race: 1 },
     });
+  });
+
+  it("infers no peak, taper or phases without distance data", () => {
+    const byTime: DaySession[] = [{ day: 1, type: "easy", durationSec: 3000 }];
+    const analysis = analyzePlan(makeTestPlan([byTime, byTime, [{ day: 1, type: "easy", durationSec: 1800 }]]));
+    expect(analysis.peakWeekIndex).toBeUndefined();
+    expect(analysis.taperWeeks).toEqual([]);
+    expect(analysis.phases).toEqual([]);
   });
 
   it("honours a custom taper ratio", () => {

@@ -119,7 +119,7 @@ export function findPeakWeek(stats: readonly WeekStats[]): number | undefined {
   for (const week of stats) {
     if (!week.isRaceWeek && (!best || week.volumeKm > best.volumeKm)) best = week;
   }
-  return best?.weekIndex;
+  return best && best.volumeKm > 0 ? best.weekIndex : undefined;
 }
 
 export function detectTaper(stats: readonly WeekStats[], peakWeekIndex: number, taperRatio = DEFAULT_TAPER_RATIO): number[] {

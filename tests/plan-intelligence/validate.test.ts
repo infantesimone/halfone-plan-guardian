@@ -148,6 +148,11 @@ describe("validatePlan — warnings", () => {
     expect(codes([easyLong(20, 16), easyLong(21, 16), RACE_WEEK])).toContain("NO_TAPER");
   });
 
+  it("NO_TAPER is skipped when there is no peak week (no distance data)", () => {
+    const byTime: DaySession[] = [{ day: 1, type: "easy", durationSec: 3000 }];
+    expect(codes([byTime, byTime, RACE_WEEK])).not.toContain("NO_TAPER");
+  });
+
   it("NO_REST_DAY", () => {
     const everyDay = [0, 1, 2, 3, 4, 5, 6].map((day): DaySession => ({ day, type: "easy", distanceKm: 5 }));
     expect(codes([everyDay, RACE_WEEK])).toContain("NO_REST_DAY");
