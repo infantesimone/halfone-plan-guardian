@@ -45,6 +45,8 @@ const SECONDS = /^(\d+)s$/;
 const HOURS = /^(\d+)h(\d{2})?$/;
 const PACE = /^@(\d{1,2}):([0-5]\d)(?:-(\d{1,2}):([0-5]\d))?$/;
 
+const MAX_WEEK_INDEX = 99;
+
 const toNumber = (text: string) => Number(text.replace(",", "."));
 
 export function parseQuantity(token: string): Quantity | undefined {
@@ -234,6 +236,10 @@ export function parseTextPlan(text: string): PlanInput {
         return;
       }
       const index = Number(week[2]);
+      if (index > MAX_WEEK_INDEX) {
+        report(`Week number out of range (max ${MAX_WEEK_INDEX})`, week[2]);
+        return;
+      }
       if (weeks.has(index)) {
         report(`Duplicate week header for week ${index}`);
         return;

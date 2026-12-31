@@ -127,6 +127,11 @@ Dom: lungo 1h30
     expect(issues.map((i) => i.line)).toEqual([1, 3, 5]);
   });
 
+  it("reports out-of-range week numbers as parse issues", () => {
+    const issues = parseIssues(`race: R 2027-01-24\nstart: 2027-01-11\n## Week 1\n## Week 20000000\nSun: long 14km`);
+    expect(issues.map((i) => [i.line, i.message])).toEqual([[4, "Week number out of range (max 99)"]]);
+  });
+
   it("does not report a missing race header when the header exists but is invalid", () => {
     const messages = parseIssues(`race: no date here\nstart: 2027-01-11\n## Week 1\nSun: long 14km`).map((i) => i.message);
     expect(messages).toEqual(["Race header must contain a date (YYYY-MM-DD)"]);
